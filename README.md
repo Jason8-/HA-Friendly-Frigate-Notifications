@@ -52,10 +52,10 @@ Automatically casts a live camera stream to Google Home / Nest Hub displays when
 | Input | Required | Default | Description |
 | --- | --- | --- | --- |
 | `activity_sensors` | Yes | — | Frigate `*_active_count` sensors or `binary_sensor` activity entities |
-| `cast_displays` | Yes | — | Cast-capable `media_player` displays |
+| `cast_displays` | Yes | — | Google Cast `media_player` displays |
 | `cast_method` | No | `webrtc_dash_cast` | `webrtc_dash_cast` (low-latency RTSP/WebRTC) or `camera_play_stream` |
 | `stream_url` | No | `""` | RTSP / go2rtc URL for `webrtc.dash_cast` |
-| `camera_entity` | No | `""` | `camera.*` entity for `camera.play_stream` |
+| `camera_entity` | No | `""` | Frigate `camera.*` entity for `camera.play_stream` |
 | `skip_busy_displays` | No | `true` | Skip displays already `playing` and only turn off displays cast by this automation |
 | `mute_condition_entity` | No | `""` | Optional entity that enables muting during cast when matching `mute_condition_state` |
 | `mute_condition_state` | No | `off` | State that activates quiet muting |
@@ -67,18 +67,18 @@ Automatically casts a live camera stream to Google Home / Nest Hub displays when
 
 ---
 
-### 3. GenAI Detection Notification (`ha-friendly-frigate_ai-notification.yaml`)
-Uses Frigate's built-in GenAI descriptions over MQTT to send an **instant** alert with the event snapshot, then silently updates that same notification **in-place** once the GenAI description arrives (or dismisses it if marked a false positive).
+### 3. Detection Notification (`ha-friendly-frigate_ai-notification.yaml`)
+Sends an **instant** mobile alert with the Frigate event snapshot (`<Trigger> at <Camera/Zone>`), then silently updates that same notification **in-place** when Frigate publishes an event description (or dismisses it if marked a false positive).
 
-- **Zero duplicate AI calls:** Uses Frigate's own GenAI `description` from `frigate/tracked_object_update` / `frigate/events`.
 - **Instant alert + in-place update:** Uses Android `tag` (`alert_once: true`) and iOS `apns-collapse-id` so phones update the existing notification instead of ringing twice.
+- **Clear trigger & location titles:** Formats titles as `<Object> at <Camera>` (or `<Camera> (<Zone>)` when zones are present).
 - **Frigate camera picker + label/zone filtering:** Select any Frigate `camera.*` entity directly, filter by object labels (`person`, `car`, `dog`, `cat`, etc. or custom values), and optionally filter by Frigate zones.
 - **Smart deep-linking:** Opens `?live=1` while active and `?event=<id>` once the event ends.
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FJason8-%2FHA-Friendly-Frigate-Notifications%2Fblob%2Fmain%2Fha-friendly-frigate_ai-notification.yaml)
 
 <details>
-<summary>GenAI Detection Notification Inputs</summary>
+<summary>Detection Notification Inputs</summary>
 
 | Input | Required | Default | Description |
 | --- | --- | --- | --- |
@@ -89,7 +89,7 @@ Uses Frigate's built-in GenAI descriptions over MQTT to send an **instant** aler
 | `dashboard_path` | No | `/lovelace/doorbell` | Dashboard path for deep-linking |
 | `events_topic` | No | `frigate/events` | Frigate events MQTT topic |
 | `tracked_object_topic` | No | `frigate/tracked_object_update` | Frigate tracked object update MQTT topic |
-| `genai_wait_seconds` | No | `45` | Timeout (`5–180`s) waiting for Frigate GenAI description |
+| `description_wait_seconds` | No | `45` | Timeout (`5–180`s) waiting for Frigate event description |
 | `clear_false_positives` | No | `true` | Auto-dismiss notification if Frigate marks it a false positive |
 
 </details>
