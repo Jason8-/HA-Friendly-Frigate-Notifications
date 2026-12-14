@@ -1,10 +1,10 @@
 blueprint:
   name: "HA Friendly Frigate: Detection Notification"
   description: >
-    Sends an instant mobile notification with the Frigate event snapshot when a
-    matching object is detected, then silently updates that same notification in-place
-    when Frigate publishes an event description (or clears it if marked a false
-    positive). Deep-links to Live View while active or the recorded event once ended.
+    Triggers from Frigate Review Items (frigate/reviews) so notifications automatically
+    respect your Frigate alert/detection recording rules. Sends an instant mobile alert
+    with the event snapshot, then silently updates in-place when Frigate publishes a
+    description. Deep-links to Live View while active or the recorded event once ended.
   domain: automation
   input:
     camera_entity:
@@ -17,16 +17,27 @@ blueprint:
           filter:
             - integration: frigate
               domain: camera
-    tracked_labels:
-      name: Object Labels to Notify On
+    review_severities:
+      name: Review Severities to Notify On
       description: >
-        Select which Frigate object labels trigger alerts (or type custom labels).
-        Leave empty to notify on all tracked objects for this camera.
+        Only notify when Frigate classifies the activity as one of these review severities
+        (matching your Frigate review.alerts / review.detections recording rules).
       default:
-        - person
-        - car
-        - dog
-        - cat
+        - alert
+      selector:
+        select:
+          multiple: true
+          options:
+            - label: "Alerts only (review.alerts)"
+              value: alert
+            - label: "Detections (review.detections)"
+              value: detection
+    tracked_labels:
+      name: Object Labels Filter (Optional)
+      description: >
+        Optional further filter on object labels. Leave empty to notify on all labels
+        allowed by your Frigate review config.
+      default: []
       selector:
         select:
           multiple: true
@@ -41,17 +52,6 @@ blueprint:
             - bicycle
             - package
             - truck
-    required_zones:
-      name: Required Zones (Optional)
-      description: >
-        Optional list of Frigate zone names. If set, only events in at least one of
-        these zones will trigger notifications. Leave empty for any zone.
-      default: []
-      selector:
-        select:
-          multiple: true
-          custom_value: true
-          options: []
     notify_devices:
       name: Phones to Notify
       description: >
@@ -67,6 +67,12 @@ blueprint:
         card (e.g. /lovelace/doorbell or /lovelace/south-shop-driveway). Appends ?live=1
         while active and ?event=<id> once ended.
       default: /lovelace/doorbell
+      selector:
+        text:
+    reviews_topic:
+      name: Frigate Reviews MQTT Topic
+      description: MQTT topic where Frigate publishes review items (default "frigate/reviews").
+      default: frigate/reviews
       selector:
         text:
     events_topic:
@@ -94,14 +100,6 @@ blueprint:
           min: 5
           max: 180
           unit_of_measurement: s
-    clear_false_positives:
-      name: Clear False Positives Automatically
-      description: >
-        If Frigate marks the event as a false positive when it ends, automatically
-        dismiss the notification from phones.
-      default: true
-      selector:
-        boolean:
 
 mode: parallel
 max: 10
@@ -109,25 +107,28 @@ max_exceeded: silent
 
 trigger_variables:
   cam_entity: !input camera_entity
+  sev_filter: !input review_severities
   labels_filter: !input tracked_labels
-  zones_filter: !input required_zones
 
 triggers:
   - trigger: mqtt
-    topic: !input events_topic
+    topic: !input reviews_topic
 
 conditions:
   - condition: template
     value_template: >
       {% set payload = trigger.payload_json %}
+      {% set p_type = payload.get('type') %}
+      {% set before_sev = payload.get('before', {}).get('severity', '') %}
       {% set after = payload.get('after', {}) %}
+      {% set after_sev = after.get('severity', '') %}
       {% set cam_target = state_attr(cam_entity, 'camera_name') or (cam_entity.split('.')[1] | title) %}
-      {% set event_zones = after.get('entered_zones') or after.get('current_zones') or after.get('zones', []) %}
-      {{ payload.get('type') == 'new'
+      {% set objects = after.get('data', {}).get('objects', []) %}
+      {% set is_new_match = p_type == 'new' and after_sev in sev_filter %}
+      {% set is_escalated_match = p_type == 'update' and (after_sev in sev_filter) and (before_sev not in sev_filter) %}
+      {{ (is_new_match or is_escalated_match)
          and after.get('camera') == cam_target
-         and not after.get('false_positive', false)
-         and (labels_filter | length == 0 or after.get('label') in labels_filter)
-         and (zones_filter | length == 0 or (event_zones | select('in', zones_filter) | list | length > 0)) }}
+         and (labels_filter | length == 0 or (objects | select('in', labels_filter) | list | length > 0)) }}
 
 actions:
   - variables:
@@ -136,19 +137,25 @@ actions:
       devices: !input notify_devices
       path: !input dashboard_path
       timeout_secs: !input description_wait_seconds
-      clear_fp: !input clear_false_positives
       after_obj: "{{ trigger.payload_json.after }}"
-      event_id: "{{ after_obj.id }}"
-      label_raw: "{{ after_obj.label }}"
-      label_nice: "{{ label_raw | replace('_', ' ') | title }}"
-      init_zones: "{{ after_obj.get('entered_zones') or after_obj.get('current_zones') or after_obj.get('zones', []) }}"
+      review_id: "{{ after_obj.id }}"
+      event_ids: "{{ after_obj.get('data', {}).get('detections', []) }}"
+      primary_event_id: "{{ event_ids[0] if (event_ids | length > 0) else review_id }}"
+      objects_raw: "{{ after_obj.get('data', {}).get('objects', []) }}"
+      label_nice: >
+        {% if objects_raw | length > 0 %}
+          {{ objects_raw | map('replace', '_', ' ') | map('title') | join(', ') }}
+        {% else %}
+          {{ after_obj.get('severity', 'Activity') | title }}
+        {% endif %}
+      init_zones: "{{ after_obj.get('data', {}).get('zones', []) }}"
       init_zones_nice: "{{ init_zones | map('replace', '_', ' ') | map('title') | join(', ') }}"
       location_name: "{{ cam_name ~ (' (' ~ init_zones_nice ~ ')' if init_zones_nice | length > 0 else '') }}"
-      notif_tag: "frigate-{{ event_id }}"
-      snapshot_url: "/api/frigate/notifications/{{ event_id }}/snapshot.jpg"
+      notif_tag: "frigate-{{ review_id }}"
+      snapshot_url: "/api/frigate/notifications/{{ primary_event_id }}/snapshot.jpg"
       sep: "{{ '&' if '?' in path else '?' }}"
       live_url: "{{ path }}{{ sep }}live=1"
-      event_url: "{{ path }}{{ sep }}event={{ event_id }}"
+      event_url: "{{ path }}{{ sep }}event={{ primary_event_id }}"
       start_ts: "{{ now().timestamp() }}"
 
   # 1. Send instant alert with snapshot & live stream deep-link
@@ -178,7 +185,7 @@ actions:
                   title: "View Livestream"
                   uri: "{{ live_url }}"
 
-  # 2. Wait for Frigate's event description or event end over MQTT, then update in-place
+  # 2. Wait for Frigate's description or review/event end over MQTT, then update in-place
   - repeat:
       sequence:
         - variables:
@@ -188,6 +195,8 @@ actions:
               topic: !input tracked_object_topic
             - trigger: mqtt
               topic: !input events_topic
+            - trigger: mqtt
+              topic: !input reviews_topic
           timeout:
             seconds: "{{ remaining_secs }}"
           continue_on_timeout: true
@@ -198,84 +207,74 @@ actions:
           then:
             - variables:
                 p: "{{ wait.trigger.payload_json }}"
+                p_after: "{{ p.get('after', {}) }}"
                 is_tracked_desc: >
-                  {{ p.get('type') == 'description' and p.get('id') == event_id }}
+                  {{ p.get('type') == 'description'
+                     and (p.get('id') in event_ids or p.get('id') == review_id) }}
                 is_matching_event: >
-                  {{ p.get('after', {}).get('id') == event_id }}
+                  {{ p_after.get('id') in event_ids and 'label' in p_after }}
+                is_matching_review: >
+                  {{ p_after.get('id') == review_id and 'severity' in p_after }}
                 event_ended: >
-                  {{ is_matching_event and p.get('type') == 'end' }}
-                is_false_pos: >
-                  {{ is_matching_event and p.get('after', {}).get('false_positive', false) }}
+                  {{ (is_matching_review or is_matching_event) and p.get('type') == 'end' }}
                 updated_zones: >
-                  {% if is_matching_event %}
-                    {{ p.get('after', {}).get('entered_zones') or p.get('after', {}).get('current_zones') or p.get('after', {}).get('zones', []) }}
+                  {% if is_matching_review %}
+                    {{ p_after.get('data', {}).get('zones', init_zones) }}
+                  {% elif is_matching_event %}
+                    {{ p_after.get('entered_zones') or p_after.get('current_zones') or p_after.get('zones', init_zones) }}
                   {% else %}
                     {{ init_zones }}
                   {% endif %}
                 updated_zones_nice: "{{ updated_zones | map('replace', '_', ' ') | map('title') | join(', ') }}"
                 updated_location: "{{ cam_name ~ (' (' ~ updated_zones_nice ~ ')' if updated_zones_nice | length > 0 else '') }}"
+                review_meta: "{{ p_after.get('data', {}).get('metadata', {}) if is_matching_review else {} }}"
                 event_desc: >
                   {% if is_tracked_desc %}
                     {{ p.get('description', '') | string | trim }}
                   {% elif is_matching_event %}
-                    {{ p.get('after', {}).get('data', {}).get('description', '') | string | trim }}
+                    {{ p_after.get('data', {}).get('description', '') | string | trim }}
+                  {% elif is_matching_review %}
+                    {{ (review_meta.get('shortSummary') or review_meta.get('title') or '') | string | trim }}
                   {% else %}
                     {{ '' }}
                   {% endif %}
 
-            - choose:
-                # Dismiss notification if Frigate marked it a false positive
-                - conditions:
-                    - condition: template
-                      value_template: "{{ clear_fp and is_false_pos }}"
-                  sequence:
-                    - repeat:
-                        for_each: "{{ devices }}"
-                        sequence:
-                          - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
-                            continue_on_error: true
-                            data:
-                              message: "clear_notification"
-                              data:
-                                tag: "{{ notif_tag }}"
-
-                # Update notification in-place once description arrives (or event ends with description)
-                - conditions:
-                    - condition: template
-                      value_template: "{{ event_desc | length > 0 }}"
-                  sequence:
-                    - variables:
-                        target_url: "{{ event_url if event_ended else live_url }}"
-                        action_label: "{{ 'Play Event' if event_ended else 'View Livestream' }}"
-                    - repeat:
-                        for_each: "{{ devices }}"
-                        sequence:
-                          - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
-                            continue_on_error: true
-                            data:
-                              title: "{{ label_nice }} at {{ updated_location }}"
-                              message: "{{ event_desc }}"
-                              data:
-                                tag: "{{ notif_tag }}"
-                                group: "frigate-{{ cam_id }}"
-                                alert_once: true
-                                ttl: 0
-                                priority: high
-                                channel: Frigate Alerts
-                                importance: high
-                                apns_headers:
-                                  apns-collapse-id: "{{ notif_tag }}"
-                                image: "{{ snapshot_url }}"
-                                clickAction: "{{ target_url }}"
-                                url: "{{ target_url }}"
-                                actions:
-                                  - action: URI
-                                    title: "{{ action_label }}"
-                                    uri: "{{ target_url }}"
+            - if:
+                - condition: template
+                  value_template: "{{ (event_desc | length > 0) or event_ended }}"
+              then:
+                - variables:
+                    target_url: "{{ event_url if event_ended else live_url }}"
+                    action_label: "{{ 'Play Event' if event_ended else 'View Livestream' }}"
+                    final_message: "{{ event_desc if (event_desc | length > 0) else (label_nice ~ ' detected at ' ~ updated_location ~ '.') }}"
+                - repeat:
+                    for_each: "{{ devices }}"
+                    sequence:
+                      - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
+                        continue_on_error: true
+                        data:
+                          title: "{{ label_nice }} at {{ updated_location }}"
+                          message: "{{ final_message }}"
+                          data:
+                            tag: "{{ notif_tag }}"
+                            group: "frigate-{{ cam_id }}"
+                            alert_once: true
+                            ttl: 0
+                            priority: high
+                            channel: Frigate Alerts
+                            importance: high
+                            apns_headers:
+                              apns-collapse-id: "{{ notif_tag }}"
+                            image: "{{ snapshot_url }}"
+                            clickAction: "{{ target_url }}"
+                            url: "{{ target_url }}"
+                            actions:
+                              - action: URI
+                                title: "{{ action_label }}"
+                                uri: "{{ target_url }}"
       until:
         - condition: template
           value_template: >
             {{ not wait.completed
                or (now().timestamp() - start_ts) >= (timeout_secs | int)
-               or (clear_fp and is_false_pos | default(false))
-               or ((event_desc | default('') | length > 0) and (event_ended | default(false) or is_tracked_desc | default(false))) }}
+               or ((event_desc | default('') | length > 0) and (event_ended | default(false))) }}
