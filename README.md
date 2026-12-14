@@ -17,7 +17,7 @@ Sends high-priority "incoming call" style mobile notifications with a live camer
 - **Instant Live View Deep-Link:** Tapping the notification or **Answer / Live View** opens your dashboard path (e.g. `/lovelace/doorbell?live=1`).
 - **Built-in Cooldown:** Prevents duplicate alerts from rapid button presses (`cooldown_seconds`).
 
-[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FJason8-%2FHA-Friendly-Frigate-Doorbell-Notification%2Fblob%2Fmain%2Fha-friendly-frigate-viewer_doorbell-call.yaml)
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FJason8-%2FHA-Friendly-Frigate-Notifications%2Fblob%2Fmain%2Fha-friendly-frigate-viewer_doorbell-call.yaml)
 
 <details>
 <summary>Doorbell Call Notification Inputs</summary>
@@ -44,7 +44,7 @@ Automatically casts a live camera stream to Google Home / Nest Hub displays when
 - **Optional quiet-hours muting:** Can mute selected displays while casting based on a condition entity (e.g., room light `off`) and restore their prior mute state afterward.
 - **Supports `webrtc.dash_cast` or `camera.play_stream`.**
 
-[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FJason8-%2FHA-Friendly-Frigate-Doorbell-Notification%2Fblob%2Fmain%2Fha-friendly-frigate_cast-to-displays.yaml)
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FJason8-%2FHA-Friendly-Frigate-Notifications%2Fblob%2Fmain%2Fha-friendly-frigate_cast-to-displays.yaml)
 
 <details>
 <summary>Cast Camera to Smart Displays Inputs</summary>
@@ -62,6 +62,36 @@ Automatically casts a live camera stream to Google Home / Nest Hub displays when
 | `mute_displays` | No | `[]` | Displays to mute during quiet casts |
 | `linger_seconds` | No | `10` | Seconds (`0–120`s) to keep stream visible after activity clears |
 | `max_cast_minutes` | No | `5` | Safety timeout (`1–30` min) |
+
+</details>
+
+---
+
+### 3. GenAI Detection Notification (`ha-friendly-frigate_ai-notification.yaml`)
+Uses Frigate's built-in GenAI descriptions over MQTT to send an **instant** alert with the event snapshot, then silently updates that same notification **in-place** once the GenAI description arrives (or dismisses it if marked a false positive).
+
+- **Zero duplicate AI calls:** Uses Frigate's own GenAI `description` from `frigate/tracked_object_update` / `frigate/events`.
+- **Instant alert + in-place update:** Uses Android `tag` (`alert_once: true`) and iOS `apns-collapse-id` so phones update the existing notification instead of ringing twice.
+- **Label & zone filtering:** Select object labels (`person`, `car`, `dog`, `cat`, etc. or custom values) and optional Frigate zones.
+- **Smart deep-linking:** Opens `?live=1` while active and `?event=<id>` once the event ends.
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FJason8-%2FHA-Friendly-Frigate-Notifications%2Fblob%2Fmain%2Fha-friendly-frigate_ai-notification.yaml)
+
+<details>
+<summary>GenAI Detection Notification Inputs</summary>
+
+| Input | Required | Default | Description |
+| --- | --- | --- | --- |
+| `frigate_camera` | Yes | — | Exact Frigate camera name (e.g. `Back_Door_Doorbell`) |
+| `camera_display_name` | Yes | — | Friendly camera name for notification titles |
+| `tracked_labels` | No | `person, car, dog, cat` | Frigate object labels to notify on (empty = all) |
+| `required_zones` | No | `[]` | Optional Frigate zone filter |
+| `notify_devices` | Yes | — | Home Assistant Companion App mobile devices |
+| `dashboard_path` | No | `/lovelace/doorbell` | Dashboard path for deep-linking |
+| `events_topic` | No | `frigate/events` | Frigate events MQTT topic |
+| `tracked_object_topic` | No | `frigate/tracked_object_update` | Frigate tracked object update MQTT topic |
+| `genai_wait_seconds` | No | `45` | Timeout (`5–180`s) waiting for Frigate GenAI description |
+| `clear_false_positives` | No | `true` | Auto-dismiss notification if Frigate marks it a false positive |
 
 </details>
 
