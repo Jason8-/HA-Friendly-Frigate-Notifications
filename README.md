@@ -72,7 +72,7 @@ Uses Frigate's built-in GenAI descriptions over MQTT to send an **instant** aler
 
 - **Zero duplicate AI calls:** Uses Frigate's own GenAI `description` from `frigate/tracked_object_update` / `frigate/events`.
 - **Instant alert + in-place update:** Uses Android `tag` (`alert_once: true`) and iOS `apns-collapse-id` so phones update the existing notification instead of ringing twice.
-- **Label & zone filtering:** Select object labels (`person`, `car`, `dog`, `cat`, etc. or custom values) and optional Frigate zones.
+- **Frigate camera picker + label/zone filtering:** Select any Frigate `camera.*` entity directly, filter by object labels (`person`, `car`, `dog`, `cat`, etc. or custom values), and optionally filter by Frigate zones.
 - **Smart deep-linking:** Opens `?live=1` while active and `?event=<id>` once the event ends.
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FJason8-%2FHA-Friendly-Frigate-Notifications%2Fblob%2Fmain%2Fha-friendly-frigate_ai-notification.yaml)
@@ -82,8 +82,7 @@ Uses Frigate's built-in GenAI descriptions over MQTT to send an **instant** aler
 
 | Input | Required | Default | Description |
 | --- | --- | --- | --- |
-| `frigate_camera` | Yes | — | Exact Frigate camera name (e.g. `Back_Door_Doorbell`) |
-| `camera_display_name` | Yes | — | Friendly camera name for notification titles |
+| `camera_entity` | Yes | — | Frigate `camera.*` entity to monitor (reads `camera_name` & `friendly_name` automatically) |
 | `tracked_labels` | No | `person, car, dog, cat` | Frigate object labels to notify on (empty = all) |
 | `required_zones` | No | `[]` | Optional Frigate zone filter |
 | `notify_devices` | Yes | — | Home Assistant Companion App mobile devices |
