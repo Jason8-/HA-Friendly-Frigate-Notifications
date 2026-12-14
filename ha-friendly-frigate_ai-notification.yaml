@@ -52,6 +52,19 @@ blueprint:
             - bicycle
             - package
             - truck
+    ignored_sub_labels:
+      name: Ignored Sub-Labels / Known Faces (Optional)
+      description: >
+        Suppress notifications when Frigate attaches any of these sub-labels
+        (e.g. known faces or pets like "Jason", "Roux"). Case-insensitive. If a
+        matching sub-label is recognized after the initial alert, the notification
+        is automatically dismissed.
+      default: []
+      selector:
+        select:
+          multiple: true
+          custom_value: true
+          options: []
     notify_devices:
       name: Phones to Notify
       description: >
@@ -109,6 +122,7 @@ trigger_variables:
   cam_entity: !input camera_entity
   sev_filter: !input review_severities
   labels_filter: !input tracked_labels
+  ignored_subs_filter: !input ignored_sub_labels
 
 triggers:
   - trigger: mqtt
@@ -124,10 +138,14 @@ conditions:
       {% set after_sev = after.get('severity', '') %}
       {% set cam_target = state_attr(cam_entity, 'camera_name') or (cam_entity.split('.')[1] | title) %}
       {% set objects = after.get('data', {}).get('objects', []) | map('replace', '-verified', '') | unique | list %}
+      {% set sub_labels = after.get('data', {}).get('sub_labels', []) | map('lower') | list %}
+      {% set ignored_subs = ignored_subs_filter | map('lower') | list %}
+      {% set has_ignored_sub = (ignored_subs | length > 0) and (sub_labels | select('in', ignored_subs) | list | length > 0) %}
       {% set is_new_match = p_type == 'new' and after_sev in sev_filter %}
       {% set is_escalated_match = p_type == 'update' and (after_sev in sev_filter) and (before_sev not in sev_filter) %}
       {{ (is_new_match or is_escalated_match)
          and after.get('camera') == cam_target
+         and not has_ignored_sub
          and (labels_filter | length == 0 or (objects | select('in', labels_filter) | list | length > 0)) }}
 
 actions:
@@ -137,6 +155,7 @@ actions:
       devices: !input notify_devices
       path: !input dashboard_path
       timeout_secs: !input description_wait_seconds
+      ignored_subs: "{{ ignored_subs_filter | map('lower') | list }}"
       after_obj: "{{ trigger.payload_json.after }}"
       review_id: "{{ after_obj.id }}"
       event_ids: "{{ after_obj.get('data', {}).get('detections', []) }}"
@@ -185,7 +204,7 @@ actions:
                   title: "View Livestream"
                   uri: "{{ live_url }}"
 
-  # 2. Wait for Frigate's description or review/event end over MQTT, then update in-place
+  # 2. Wait for Frigate's description, ignored sub-label, or review/event end over MQTT
   - repeat:
       sequence:
         - variables:
@@ -217,6 +236,16 @@ actions:
                   {{ p_after.get('id') == review_id and 'severity' in p_after }}
                 event_ended: >
                   {{ (is_matching_review or is_matching_event) and p.get('type') == 'end' }}
+                updated_subs: >
+                  {% if is_matching_review %}
+                    {{ p_after.get('data', {}).get('sub_labels', []) | map('lower') | list }}
+                  {% elif is_matching_event and p_after.get('sub_label') %}
+                    {{ [p_after.get('sub_label') | string | lower] }}
+                  {% else %}
+                    []
+                  {% endif %}
+                matched_ignored_sub: >
+                  {{ (ignored_subs | length > 0) and (updated_subs | select('in', ignored_subs) | list | length > 0) }}
                 updated_zones: >
                   {% if is_matching_review %}
                     {{ p_after.get('data', {}).get('zones', init_zones) }}
@@ -239,42 +268,60 @@ actions:
                     {{ '' }}
                   {% endif %}
 
-            - if:
-                - condition: template
-                  value_template: "{{ (event_desc | length > 0) or event_ended }}"
-              then:
-                - variables:
-                    target_url: "{{ event_url if event_ended else live_url }}"
-                    action_label: "{{ 'View Event Clip' if event_ended else 'View Livestream' }}"
-                    final_message: "{{ event_desc if (event_desc | length > 0) else (label_nice ~ ' detected at ' ~ updated_location ~ '.') }}"
-                - repeat:
-                    for_each: "{{ devices }}"
-                    sequence:
-                      - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
-                        continue_on_error: true
-                        data:
-                          title: "{{ label_nice }} at {{ updated_location }}"
-                          message: "{{ final_message }}"
-                          data:
-                            tag: "{{ notif_tag }}"
-                            group: "frigate-{{ cam_id }}"
-                            alert_once: true
-                            ttl: 0
-                            priority: high
-                            channel: Frigate Alerts
-                            importance: high
-                            apns_headers:
-                              apns-collapse-id: "{{ notif_tag }}"
-                            image: "{{ snapshot_url }}"
-                            clickAction: "{{ target_url }}"
-                            url: "{{ target_url }}"
-                            actions:
-                              - action: URI
-                                title: "{{ action_label }}"
-                                uri: "{{ target_url }}"
+            - choose:
+                # Dismiss notification if an ignored sub-label (known face/pet) was recognized
+                - conditions:
+                    - condition: template
+                      value_template: "{{ matched_ignored_sub }}"
+                  sequence:
+                    - repeat:
+                        for_each: "{{ devices }}"
+                        sequence:
+                          - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
+                            continue_on_error: true
+                            data:
+                              message: "clear_notification"
+                              data:
+                                tag: "{{ notif_tag }}"
+
+                # Otherwise update notification in-place once description arrives or event ends
+                - conditions:
+                    - condition: template
+                      value_template: "{{ (event_desc | length > 0) or event_ended }}"
+                  sequence:
+                    - variables:
+                        target_url: "{{ event_url if event_ended else live_url }}"
+                        action_label: "{{ 'View Event Clip' if event_ended else 'View Livestream' }}"
+                        final_message: "{{ event_desc if (event_desc | length > 0) else (label_nice ~ ' detected at ' ~ updated_location ~ '.') }}"
+                    - repeat:
+                        for_each: "{{ devices }}"
+                        sequence:
+                          - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
+                            continue_on_error: true
+                            data:
+                              title: "{{ label_nice }} at {{ updated_location }}"
+                              message: "{{ final_message }}"
+                              data:
+                                tag: "{{ notif_tag }}"
+                                group: "frigate-{{ cam_id }}"
+                                alert_once: true
+                                ttl: 0
+                                priority: high
+                                channel: Frigate Alerts
+                                importance: high
+                                apns_headers:
+                                  apns-collapse-id: "{{ notif_tag }}"
+                                image: "{{ snapshot_url }}"
+                                clickAction: "{{ target_url }}"
+                                url: "{{ target_url }}"
+                                actions:
+                                  - action: URI
+                                    title: "{{ action_label }}"
+                                    uri: "{{ target_url }}"
       until:
         - condition: template
           value_template: >
             {{ not wait.completed
                or (now().timestamp() - start_ts) >= (timeout_secs | int)
+               or (matched_ignored_sub | default(false))
                or ((event_desc | default('') | length > 0) and (event_ended | default(false))) }}
