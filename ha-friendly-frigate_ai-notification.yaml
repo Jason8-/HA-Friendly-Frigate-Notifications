@@ -1,0 +1,108 @@
+blueprint:
+  name: "HA Friendly Frigate: GenAI Detection Notification"
+  description: >
+    Sends an instant mobile notification with the Frigate event snapshot when a
+    matching object is detected, then silently updates that same notification in-place
+    once Frigate's built-in GenAI description is ready (or clears it if marked a false
+    positive). Deep-links to Live View while active or the recorded event once ended.
+  domain: automation
+  input:
+    frigate_camera:
+      name: Frigate Camera Name
+      description: >
+        Exact camera name as configured in Frigate (e.g. "Back_Door_Doorbell" or
+        "South_Shop_Driveway").
+      selector:
+        text:
+    camera_display_name:
+      name: Display Name
+      description: >
+        Friendly camera name shown in notification titles (e.g. "Back Door Doorbell").
+      selector:
+        text:
+    tracked_labels:
+      name: Object Labels to Notify On
+      description: >
+        Select which Frigate object labels trigger alerts (or type custom labels).
+        Leave empty to notify on all tracked objects for this camera.
+      default:
+        - person
+        - car
+        - dog
+        - cat
+      selector:
+        select:
+          multiple: true
+          custom_value: true
+          options:
+            - person
+            - car
+            - dog
+            - cat
+            - bird
+            - motorcycle
+            - bicycle
+            - package
+            - truck
+    required_zones:
+      name: Required Zones (Optional)
+      description: >
+        Optional list of Frigate zone names. If set, only events that enter at least
+        one of these zones will trigger notifications. Leave empty for any zone.
+      default: []
+      selector:
+        select:
+          multiple: true
+          custom_value: true
+          options: []
+    notify_devices:
+      name: Phones to Notify
+      description: >
+        Select one or more Home Assistant Companion App mobile devices to alert.
+      selector:
+        device:
+          integration: mobile_app
+          multiple: true
+    dashboard_path:
+      name: Dashboard Deep-Link Path
+      description: >
+        Relative Home Assistant path to the view containing the HA Friendly Frigate Viewer
+        card (e.g. /lovelace/doorbell or /lovelace/south-shop-driveway). Appends ?live=1
+        while active and ?event=<id> once ended.
+      default: /lovelace/doorbell
+      selector:
+        text:
+    mqtt_topic_prefix:
+      name: Frigate MQTT Topic Prefix
+      description: Base MQTT topic configured in Frigate (default "frigate").
+      default: frigate
+      selector:
+        text:
+    genai_wait_seconds:
+      name: GenAI Description Wait Timeout (Seconds)
+      description: >
+        How long to wait for Frigate's GenAI description to arrive over MQTT before
+        stopping the in-place update listener.
+      default: 45
+      selector:
+        number:
+          min: 5
+          max: 180
+          unit_of_measurement: s
+    clear_false_positives:
+      name: Clear False Positives Automatically
+      description: >
+        If Frigate marks the event as a false positive when it ends, automatically
+        dismiss the notification from phones.
+      default: true
+      selector:
+        boolean:
+
+mode: parallel
+max: 10
+max_exceeded: silent
+
+triggers:
+  - trigger: mqtt
+    topic: !input mqtt_topic_prefix
+    # Note: we subscribe to <prefix>/events in trigger below? No — HA MQTT trigger topic must be full topic.
