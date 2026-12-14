@@ -7,19 +7,16 @@ blueprint:
     positive). Deep-links to Live View while active or the recorded event once ended.
   domain: automation
   input:
-    frigate_camera:
-      name: Frigate Camera Name
+    camera_entity:
+      name: Frigate Camera
       description: >
-        Exact camera name as configured in Frigate (e.g. "Back_Door_Doorbell" or
-        "South_Shop_Driveway").
+        Select the Frigate camera entity to monitor. Its Frigate camera name and
+        friendly display name are read automatically from the entity attributes.
       selector:
-        text:
-    camera_display_name:
-      name: Display Name
-      description: >
-        Friendly camera name shown in notification titles (e.g. "Back Door Doorbell").
-      selector:
-        text:
+        entity:
+          filter:
+            - integration: frigate
+              domain: camera
     tracked_labels:
       name: Object Labels to Notify On
       description: >
@@ -119,7 +116,8 @@ conditions:
     value_template: >
       {% set payload = trigger.payload_json %}
       {% set after = payload.get('after', {}) %}
-      {% set cam_target = !input frigate_camera %}
+      {% set cam_entity = !input camera_entity %}
+      {% set cam_target = state_attr(cam_entity, 'camera_name') or (cam_entity.split('.')[1] | title) %}
       {% set labels = !input tracked_labels %}
       {% set zones = !input required_zones %}
       {{ payload.get('type') == 'new'
@@ -130,8 +128,9 @@ conditions:
 
 actions:
   - variables:
-      cam_id: !input frigate_camera
-      cam_name: !input camera_display_name
+      cam_entity: !input camera_entity
+      cam_id: "{{ state_attr(cam_entity, 'camera_name') or cam_entity.split('.')[1] }}"
+      cam_name: "{{ state_attr(cam_entity, 'friendly_name') or (cam_id | replace('_', ' ')) }}"
       devices: !input notify_devices
       path: !input dashboard_path
       timeout_secs: !input genai_wait_seconds
