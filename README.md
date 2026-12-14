@@ -40,7 +40,7 @@ Sends high-priority "incoming call" style mobile notifications with a live camer
 Automatically casts a live camera stream to Google Home / Nest Hub displays when Frigate detects activity, and stops casting once activity clears and an optional linger period expires.
 
 - **Event-driven (no polling):** Waits for Frigate `*_active_count` / `binary_sensor` activity to clear with a configurable `linger_seconds` and `max_cast_minutes` safety timeout.
-- **Zone filtering:** Select zone-specific Frigate sensors (e.g. `sensor.driveway_entrance_car_active_count`) or gate camera-level triggers with `required_zone_sensors`.
+- **Zone & sub-label filtering:** Select zone-specific Frigate sensors or gate with `required_zone_sensors`, and suppress casting for known faces/pets via `sub_label_sensors` + `ignored_sub_labels`.
 - **Respects busy displays:** Skips displays already `playing` other media and only turns off displays this automation started.
 - **Optional quiet-hours muting:** Can mute selected displays while casting based on a condition entity (e.g., room light `off`) and restore their prior mute state afterward.
 - **Supports `webrtc.dash_cast` or `camera.play_stream`.**
@@ -54,6 +54,8 @@ Automatically casts a live camera stream to Google Home / Nest Hub displays when
 | --- | --- | --- | --- |
 | `activity_sensors` | Yes | — | Frigate `*_active_count` sensors or `binary_sensor` activity entities (camera- or zone-level) |
 | `required_zone_sensors` | No | `[]` | Optional Frigate zone sensors; at least one must be active to start casting |
+| `sub_label_sensors` | No | `[]` | Optional Frigate recognition sensors (e.g. `last_recognized_face`, `*_object_classification`) |
+| `ignored_sub_labels` | No | `[]` | Sub-label values (e.g. `Jason`, `Roux`) that suppress casting when matched |
 | `cast_displays` | Yes | — | Google Cast `media_player` displays |
 | `cast_method` | No | `webrtc_dash_cast` | `webrtc_dash_cast` (low-latency RTSP/WebRTC) or `camera_play_stream` |
 | `stream_url` | No | `""` | RTSP / go2rtc URL for `webrtc.dash_cast` |
@@ -73,9 +75,10 @@ Automatically casts a live camera stream to Google Home / Nest Hub displays when
 Triggers from Frigate Review Items (`frigate/reviews`) so notifications automatically follow your Frigate `review.alerts` / `review.detections` recording rules. Sends an **instant** mobile alert with the event snapshot (`<Trigger> at <Camera/Zone>`), then silently updates **in-place** when Frigate publishes a description.
 
 - **Mirrors Frigate recording rules:** Filter by `alert` and/or `detection` review severity (including escalations from `detection` to `alert`).
+- **Known face/pet suppression:** Add any number of `ignored_sub_labels` (e.g. `Jason`, `Roux`); suppresses alerts immediately or auto-dismisses if recognized mid-event.
 - **Instant alert + in-place update:** Uses Android `tag` (`alert_once: true`) and iOS `apns-collapse-id` so phones update the existing notification instead of ringing twice.
 - **Clear trigger & location titles:** Formats titles as `<Object> at <Camera>` (or `<Camera> (<Zone>)` when zones are present).
-- **Smart deep-linking:** Opens `?live=1` while active and `?event=<id>` once the event ends.
+- **Smart deep-linking:** Opens `?live=1` while active and `?event=<id>` once the event ends (`View Event Clip`).
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FJason8-%2FHA-Friendly-Frigate-Notifications%2Fblob%2Fmain%2Fha-friendly-frigate_ai-notification.yaml)
 
@@ -87,6 +90,7 @@ Triggers from Frigate Review Items (`frigate/reviews`) so notifications automati
 | `camera_entity` | Yes | — | Frigate `camera.*` entity to monitor (reads `camera_name` & `friendly_name` automatically) |
 | `review_severities` | No | `alert` | Frigate review severities to notify on (`alert`, `detection`) |
 | `tracked_labels` | No | `[]` | Optional further filter on object labels (empty = all labels allowed by Frigate review config) |
+| `ignored_sub_labels` | No | `[]` | Sub-labels / known faces (e.g. `Jason`, `Roux`) to suppress or auto-dismiss |
 | `notify_devices` | Yes | — | Home Assistant Companion App mobile devices |
 | `dashboard_path` | No | `/lovelace/doorbell` | Dashboard path for deep-linking |
 | `reviews_topic` | No | `frigate/reviews` | Frigate reviews MQTT topic |
