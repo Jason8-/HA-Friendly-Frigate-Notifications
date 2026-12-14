@@ -14,17 +14,21 @@ blueprint:
         or binary sensors that indicate activity at the camera.
       selector:
         entity:
-          domain:
-            - sensor
-            - binary_sensor
           multiple: true
+          filter:
+            - integration: frigate
+              domain: sensor
+            - integration: frigate
+              domain: binary_sensor
     cast_displays:
       name: Smart Displays
-      description: Google Home / Nest Hub or other cast-capable media_player entities.
+      description: Google Home / Nest Hub or other Google Cast media_player entities.
       selector:
         entity:
-          domain: media_player
           multiple: true
+          filter:
+            - integration: cast
+              domain: media_player
     cast_method:
       name: Cast Method
       description: >
@@ -49,11 +53,13 @@ blueprint:
     camera_entity:
       name: Camera Entity (for camera.play_stream)
       description: >
-        Camera entity used when Cast Method is set to Home Assistant Stream.
+        Frigate camera entity used when Cast Method is set to Home Assistant Stream.
       default: ""
       selector:
         entity:
-          domain: camera
+          filter:
+            - integration: frigate
+              domain: camera
     skip_busy_displays:
       name: Skip Busy Displays
       description: >
@@ -84,8 +90,10 @@ blueprint:
       default: []
       selector:
         entity:
-          domain: media_player
           multiple: true
+          filter:
+            - integration: cast
+              domain: media_player
     linger_seconds:
       name: Post-Activity Linger (Seconds)
       description: Keep the live stream on screen this long after activity clears.
