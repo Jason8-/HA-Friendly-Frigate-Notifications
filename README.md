@@ -1,36 +1,26 @@
-# HA Friendly Frigate Doorbell Notification Blueprint
+# HA Friendly Frigate Notification Blueprints
 
-A Home Assistant automation blueprint that sends high-priority "incoming call" style mobile notifications with a live camera preview when your doorbell is pressed, deep-linking straight into the live two-way audio view of **[HA Friendly Frigate Viewer](https://github.com/Jason8-/HA_Friendly_Frigate_Viewer)**.
+Home Assistant automation blueprints designed for **[HA Friendly Frigate Viewer](https://github.com/Jason8-/HA_Friendly_Frigate_Viewer)** and Frigate NVR.
 
-> **Companion Card:** This blueprint is designed for use with the [**HA Friendly Frigate Viewer**](https://github.com/Jason8-/HA_Friendly_Frigate_Viewer) Lovelace card (`ha-friendly-frigate-viewer_doorbell-card`), though it can also deep-link to any Home Assistant dashboard view.
+> **Companion Card:** These blueprints pair with the [**HA Friendly Frigate Viewer**](https://github.com/Jason8-/HA_Friendly_Frigate_Viewer) Lovelace card (`ha-friendly-frigate-viewer_doorbell-card`), though they can also deep-link to any Home Assistant dashboard view.
 
 ---
 
-## Features
+## Included Blueprints
+
+### 1. Doorbell Call Notification (`ha-friendly-frigate-viewer_doorbell-call.yaml`)
+Sends high-priority "incoming call" style mobile notifications with a live camera preview when your doorbell is pressed, deep-linking straight into the live two-way audio view of **HA Friendly Frigate Viewer**.
+
 - **Works with `binary_sensor` or `event` doorbell entities** (filters out `unavailable` / `unknown` / `off` state transitions).
-- **High-priority phone alerts:**
-  - **Android:** Uses `ttl: 0`, `priority: high`, `channel: Doorbell`, and `importance: max` to wake the device immediately.
-  - **iOS:** Uses `interruption-level: time-sensitive`.
+- **High-priority phone alerts:** Android (`ttl: 0`, `priority: high`, `channel: Doorbell`, `importance: max`) & iOS (`interruption-level: time-sensitive`).
 - **Live Camera Preview:** Attaches your Frigate `camera.*` entity directly to the notification.
-- **Instant Live View Deep-Link:** Tapping the notification or the **Answer / Live View** action button opens your dashboard path (e.g. `/lovelace/doorbell?live=1`), which automatically switches the HA Friendly Frigate Viewer card to unmuted Live View.
+- **Instant Live View Deep-Link:** Tapping the notification or **Answer / Live View** opens your dashboard path (e.g. `/lovelace/doorbell?live=1`).
 - **Built-in Cooldown:** Prevents duplicate alerts from rapid button presses (`cooldown_seconds`).
-
----
-
-## Import Blueprint
-
-Click the button below to import [`ha-friendly-frigate-viewer_doorbell-call.yaml`](ha-friendly-frigate-viewer_doorbell-call.yaml) directly into Home Assistant:
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FJason8-%2FHA-Friendly-Frigate-Doorbell-Notification%2Fblob%2Fmain%2Fha-friendly-frigate-viewer_doorbell-call.yaml)
 
-Or import manually via **Settings → Automations & Scenes → Blueprints → Import Blueprint**:
-```
-https://github.com/Jason8-/HA-Friendly-Frigate-Doorbell-Notification/blob/main/ha-friendly-frigate-viewer_doorbell-call.yaml
-```
-
----
-
-## Blueprint Inputs
+<details>
+<summary>Doorbell Call Notification Inputs</summary>
 
 | Input | Required | Default | Description |
 | --- | --- | --- | --- |
@@ -41,6 +31,39 @@ https://github.com/Jason8-/HA-Friendly-Frigate-Doorbell-Notification/blob/main/h
 | `notification_title` | No | `Doorbell Ringing` | Title shown on phone alerts |
 | `notification_message` | No | `Someone is at the door. Tap to open live view & talk.` | Body text shown on phone alerts |
 | `cooldown_seconds` | No | `15` | Cooldown period (`0–120`s) to prevent duplicate notifications |
+
+</details>
+
+---
+
+### 2. Cast Camera to Smart Displays (`ha-friendly-frigate_cast-to-displays.yaml`)
+Automatically casts a live camera stream to Google Home / Nest Hub displays when Frigate detects activity, and stops casting once activity clears and an optional linger period expires.
+
+- **Event-driven (no polling):** Waits for Frigate `*_active_count` / `binary_sensor` activity to clear with a configurable `linger_seconds` and `max_cast_minutes` safety timeout.
+- **Respects busy displays:** Skips displays already `playing` other media and only turns off displays this automation started.
+- **Optional quiet-hours muting:** Can mute selected displays while casting based on a condition entity (e.g., room light `off`) and restore their prior mute state afterward.
+- **Supports `webrtc.dash_cast` or `camera.play_stream`.**
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FJason8-%2FHA-Friendly-Frigate-Doorbell-Notification%2Fblob%2Fmain%2Fha-friendly-frigate_cast-to-displays.yaml)
+
+<details>
+<summary>Cast Camera to Smart Displays Inputs</summary>
+
+| Input | Required | Default | Description |
+| --- | --- | --- | --- |
+| `activity_sensors` | Yes | — | Frigate `*_active_count` sensors or `binary_sensor` activity entities |
+| `cast_displays` | Yes | — | Cast-capable `media_player` displays |
+| `cast_method` | No | `webrtc_dash_cast` | `webrtc_dash_cast` (low-latency RTSP/WebRTC) or `camera_play_stream` |
+| `stream_url` | No | `""` | RTSP / go2rtc URL for `webrtc.dash_cast` |
+| `camera_entity` | No | `""` | `camera.*` entity for `camera.play_stream` |
+| `skip_busy_displays` | No | `true` | Skip displays already `playing` and only turn off displays cast by this automation |
+| `mute_condition_entity` | No | `""` | Optional entity that enables muting during cast when matching `mute_condition_state` |
+| `mute_condition_state` | No | `off` | State that activates quiet muting |
+| `mute_displays` | No | `[]` | Displays to mute during quiet casts |
+| `linger_seconds` | No | `10` | Seconds (`0–120`s) to keep stream visible after activity clears |
+| `max_cast_minutes` | No | `5` | Safety timeout (`1–30` min) |
+
+</details>
 
 ---
 
