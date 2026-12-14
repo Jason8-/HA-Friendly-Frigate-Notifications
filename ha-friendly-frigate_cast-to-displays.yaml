@@ -36,6 +36,31 @@ blueprint:
               domain: sensor
             - integration: frigate
               domain: binary_sensor
+    sub_label_sensors:
+      name: Sub-Label / Recognition Sensors (Optional)
+      description: >
+        Optional Frigate recognition sensors to check before casting (e.g.
+        sensor.back_door_doorbell_last_recognized_face or
+        sensor.back_door_doorbell_roux_object_classification). Used with
+        Ignored Sub-Labels below.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: frigate
+              domain: sensor
+    ignored_sub_labels:
+      name: Ignored Sub-Labels / Known Faces (Optional)
+      description: >
+        Skip casting when any selected Sub-Label / Recognition Sensor currently
+        matches one of these values (e.g. "Jason", "Roux"). Case-insensitive.
+      default: []
+      selector:
+        select:
+          multiple: true
+          custom_value: true
+          options: []
     cast_displays:
       name: Smart Displays
       description: Google Home / Nest Hub or other Google Cast media_player entities.
@@ -136,6 +161,8 @@ max_exceeded: silent
 
 trigger_variables:
   zone_sensors: !input required_zone_sensors
+  sub_sensors: !input sub_label_sensors
+  ignored_subs_filter: !input ignored_sub_labels
 
 triggers:
   - trigger: state
@@ -162,7 +189,10 @@ conditions:
       {% set zone_ok = (zone_sensors | length == 0)
            or (zone_sensors | select('is_state', 'on') | list | length > 0)
            or (zone_sensors | map('states') | select('is_number') | map('float') | select('>', 0) | list | length > 0) %}
-      {{ not from_active and to_active and zone_ok }}
+      {% set ignored_subs = ignored_subs_filter | map('lower') | list %}
+      {% set sub_states = sub_sensors | map('states') | map('lower') | list %}
+      {% set has_ignored_sub = (ignored_subs | length > 0) and (sub_sensors | length > 0) and (sub_states | select('in', ignored_subs) | list | length > 0) %}
+      {{ not from_active and to_active and zone_ok and not has_ignored_sub }}
 
 actions:
   - variables:
