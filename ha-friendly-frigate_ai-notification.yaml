@@ -107,6 +107,11 @@ mode: parallel
 max: 10
 max_exceeded: silent
 
+trigger_variables:
+  cam_entity: !input camera_entity
+  labels_filter: !input tracked_labels
+  zones_filter: !input required_zones
+
 triggers:
   - trigger: mqtt
     topic: !input events_topic
@@ -116,19 +121,15 @@ conditions:
     value_template: >
       {% set payload = trigger.payload_json %}
       {% set after = payload.get('after', {}) %}
-      {% set cam_entity = !input camera_entity %}
       {% set cam_target = state_attr(cam_entity, 'camera_name') or (cam_entity.split('.')[1] | title) %}
-      {% set labels = !input tracked_labels %}
-      {% set zones = !input required_zones %}
       {{ payload.get('type') == 'new'
          and after.get('camera') == cam_target
          and not after.get('false_positive', false)
-         and (labels | length == 0 or after.get('label') in labels)
-         and (zones | length == 0 or (after.get('zones', []) | select('in', zones) | list | length > 0)) }}
+         and (labels_filter | length == 0 or after.get('label') in labels_filter)
+         and (zones_filter | length == 0 or (after.get('zones', []) | select('in', zones_filter) | list | length > 0)) }}
 
 actions:
   - variables:
-      cam_entity: !input camera_entity
       cam_id: "{{ state_attr(cam_entity, 'camera_name') or cam_entity.split('.')[1] }}"
       cam_name: "{{ state_attr(cam_entity, 'friendly_name') or (cam_id | replace('_', ' ')) }}"
       devices: !input notify_devices
