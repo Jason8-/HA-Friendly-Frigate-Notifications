@@ -1,0 +1,253 @@
+blueprint:
+  name: "HA Friendly Frigate: Cast Camera to Smart Displays"
+  description: >
+    Casts a live camera stream (via WebRTC DashCast or native camera.play_stream)
+    to selected smart displays when Frigate detects activity, and automatically
+    stops casting after activity clears and an optional linger period expires.
+    Respects busy displays so existing media playback is not interrupted or turned off.
+  domain: automation
+  input:
+    activity_sensors:
+      name: Activity / Detection Sensors
+      description: >
+        One or more Frigate active count sensors (e.g. sensor.*_person_active_count)
+        or binary sensors that indicate activity at the camera.
+      selector:
+        entity:
+          domain:
+            - sensor
+            - binary_sensor
+          multiple: true
+    cast_displays:
+      name: Smart Displays
+      description: Google Home / Nest Hub or other cast-capable media_player entities.
+      selector:
+        entity:
+          domain: media_player
+          multiple: true
+    cast_method:
+      name: Cast Method
+      description: >
+        Use webrtc.dash_cast for low-latency RTSP/WebRTC streaming (requires AlexxIT/WebRTC),
+        or camera.play_stream for built-in Home Assistant casting.
+      default: webrtc_dash_cast
+      selector:
+        select:
+          options:
+            - label: "WebRTC DashCast (webrtc.dash_cast)"
+              value: webrtc_dash_cast
+            - label: "Home Assistant Stream (camera.play_stream)"
+              value: camera_play_stream
+    stream_url:
+      name: WebRTC / RTSP Stream URL (for DashCast)
+      description: >
+        RTSP or go2rtc stream URL passed to webrtc.dash_cast
+        (e.g. rtsp://10.0.1.3:8554/Back_Door_Doorbell_sub). Required when Cast Method is DashCast.
+      default: ""
+      selector:
+        text:
+    camera_entity:
+      name: Camera Entity (for camera.play_stream)
+      description: >
+        Camera entity used when Cast Method is set to Home Assistant Stream.
+      default: ""
+      selector:
+        entity:
+          domain: camera
+    skip_busy_displays:
+      name: Skip Busy Displays
+      description: >
+        Do not interrupt displays that are currently playing other media, and only
+        turn off displays that this automation started casting to.
+      default: true
+      selector:
+        boolean:
+    mute_condition_entity:
+      name: Quiet Mute Condition Entity (Optional)
+      description: >
+        Optional entity (e.g. a room light or night-mode helper) that triggers muting
+        selected displays while casting when it matches the Quiet Mute State below.
+      default: ""
+      selector:
+        entity:
+    mute_condition_state:
+      name: Quiet Mute Condition State
+      description: State of the Quiet Mute Condition Entity that enables muting (e.g. "off" or "on").
+      default: "off"
+      selector:
+        text:
+    mute_displays:
+      name: Displays to Mute During Quiet Cast (Optional)
+      description: >
+        Subset of displays to mute when the Quiet Mute Condition matches. Their prior
+        mute state is restored when casting ends.
+      default: []
+      selector:
+        entity:
+          domain: media_player
+          multiple: true
+    linger_seconds:
+      name: Post-Activity Linger (Seconds)
+      description: Keep the live stream on screen this long after activity clears.
+      default: 10
+      selector:
+        number:
+          min: 0
+          max: 120
+          unit_of_measurement: s
+    max_cast_minutes:
+      name: Maximum Cast Duration (Minutes)
+      description: >
+        Safety timeout so a stationary object (e.g. a parked car) or stuck sensor
+        does not cast indefinitely.
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 30
+          unit_of_measurement: min
+
+mode: single
+max_exceeded: silent
+
+triggers:
+  - trigger: state
+    entity_id: !input activity_sensors
+    not_from:
+      - "unavailable"
+      - "unknown"
+    not_to:
+      - "unavailable"
+      - "unknown"
+
+conditions:
+  # Only trigger on idle -> active transitions (prevents re-triggering on 1 -> 2)
+  - condition: template
+    value_template: >
+      {% set from_active = trigger.from_state is not none and (
+           trigger.from_state.state == 'on'
+           or (trigger.from_state.state | is_number and trigger.from_state.state | float(0) > 0)
+         ) %}
+      {% set to_active = trigger.to_state is not none and (
+           trigger.to_state.state == 'on'
+           or (trigger.to_state.state | is_number and trigger.to_state.state | float(0) > 0)
+         ) %}
+      {{ not from_active and to_active }}
+
+actions:
+  - variables:
+      sensors: !input activity_sensors
+      displays: !input cast_displays
+      method: !input cast_method
+      rtsp_url: !input stream_url
+      cam: !input camera_entity
+      skip_busy: !input skip_busy_displays
+      mute_cond_entity: !input mute_condition_entity
+      mute_cond_state: !input mute_condition_state
+      mute_targets: !input mute_displays
+      linger: !input linger_seconds
+      max_mins: !input max_cast_minutes
+      targets_to_cast: >
+        {% if skip_busy %}
+          {{ displays | reject('is_state', 'playing') | list }}
+        {% else %}
+          {{ displays }}
+        {% endif %}
+      should_mute: >
+        {{ mute_cond_entity | length > 0
+           and mute_targets | length > 0
+           and is_state(mute_cond_entity, mute_cond_state) }}
+      displays_to_mute: >
+        {% if should_mute %}
+          {{ mute_targets
+             | select('in', targets_to_cast)
+             | reject('is_state_attr', 'is_volume_muted', true)
+             | list }}
+        {% else %}
+          []
+        {% endif %}
+
+  - if:
+      - condition: template
+        value_template: "{{ targets_to_cast | length > 0 }}"
+    then:
+      # Mute only displays we are casting to that aren't already muted
+      - if:
+          - condition: template
+            value_template: "{{ displays_to_mute | length > 0 }}"
+        then:
+          - action: media_player.volume_mute
+            target:
+              entity_id: "{{ displays_to_mute }}"
+            data:
+              is_volume_muted: true
+
+      # Start casting to available displays
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: "{{ method == 'webrtc_dash_cast' }}"
+            sequence:
+              - repeat:
+                  for_each: "{{ targets_to_cast }}"
+                  sequence:
+                    - action: webrtc.dash_cast
+                      continue_on_error: true
+                      data:
+                        entity_id: "{{ repeat.item }}"
+                        url: "{{ rtsp_url }}"
+                        force: true
+        default:
+          - action: camera.play_stream
+            continue_on_error: true
+            target:
+              entity_id: "{{ cam }}"
+            data:
+              media_player: "{{ targets_to_cast }}"
+
+      # Wait for all activity sensors to clear, with optional linger & safety timeout
+      - repeat:
+          sequence:
+            - wait_for_trigger:
+                - trigger: template
+                  value_template: >
+                    {{ sensors | select('is_state', 'on') | list | length == 0
+                       and sensors | map('states') | select('is_number') | map('float') | select('>', 0) | list | length == 0 }}
+              timeout:
+                minutes: "{{ max_mins }}"
+              continue_on_timeout: true
+
+            # Linger after clear; if activity resumes during linger, keep waiting
+            - if:
+                - condition: template
+                  value_template: "{{ wait.completed and (linger | int > 0) }}"
+              then:
+                - wait_for_trigger:
+                    - trigger: template
+                      value_template: >
+                        {{ sensors | select('is_state', 'on') | list | length > 0
+                           or sensors | map('states') | select('is_number') | map('float') | select('>', 0) | list | length > 0 }}
+                  timeout:
+                    seconds: "{{ linger }}"
+                  continue_on_timeout: true
+          until:
+            - condition: template
+              value_template: "{{ not wait.completed or (linger | int == 0) or repeat.index >= 10 }}"
+
+      # Stop casting ONLY on the displays this automation started
+      - action: media_player.turn_off
+        continue_on_error: true
+        target:
+          entity_id: "{{ targets_to_cast }}"
+
+      # Restore mute state ONLY on displays this automation muted
+      - if:
+          - condition: template
+            value_template: "{{ displays_to_mute | length > 0 }}"
+        then:
+          - action: media_player.volume_mute
+            continue_on_error: true
+            target:
+              entity_id: "{{ displays_to_mute }}"
+            data:
+              is_volume_muted: false
