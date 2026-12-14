@@ -245,7 +245,7 @@ actions:
               then:
                 - variables:
                     target_url: "{{ event_url if event_ended else live_url }}"
-                    action_label: "{{ 'Play Event' if event_ended else 'View Livestream' }}"
+                    action_label: "{{ 'View Event Clip' if event_ended else 'View Livestream' }}"
                     final_message: "{{ event_desc if (event_desc | length > 0) else (label_nice ~ ' detected at ' ~ updated_location ~ '.') }}"
                 - repeat:
                     for_each: "{{ devices }}"
