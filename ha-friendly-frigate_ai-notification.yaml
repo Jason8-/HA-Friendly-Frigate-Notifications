@@ -1,9 +1,9 @@
 blueprint:
-  name: "HA Friendly Frigate: GenAI Detection Notification"
+  name: "HA Friendly Frigate: Detection Notification"
   description: >
     Sends an instant mobile notification with the Frigate event snapshot when a
     matching object is detected, then silently updates that same notification in-place
-    once Frigate's built-in GenAI description is ready (or clears it if marked a false
+    when Frigate publishes an event description (or clears it if marked a false
     positive). Deep-links to Live View while active or the recorded event once ended.
   domain: automation
   input:
@@ -78,15 +78,15 @@ blueprint:
     tracked_object_topic:
       name: Frigate Tracked Object Update MQTT Topic
       description: >
-        MQTT topic where Frigate publishes GenAI description updates
+        MQTT topic where Frigate publishes event description updates
         (default "frigate/tracked_object_update").
       default: frigate/tracked_object_update
       selector:
         text:
-    genai_wait_seconds:
-      name: GenAI Description Wait Timeout (Seconds)
+    description_wait_seconds:
+      name: Description Wait Timeout (Seconds)
       description: >
-        How long to wait for Frigate's GenAI description to arrive over MQTT before
+        How long to wait for Frigate's event description to arrive over MQTT before
         stopping the in-place update listener.
       default: 45
       selector:
@@ -122,11 +122,12 @@ conditions:
       {% set payload = trigger.payload_json %}
       {% set after = payload.get('after', {}) %}
       {% set cam_target = state_attr(cam_entity, 'camera_name') or (cam_entity.split('.')[1] | title) %}
+      {% set event_zones = after.get('entered_zones') or after.get('current_zones') or after.get('zones', []) %}
       {{ payload.get('type') == 'new'
          and after.get('camera') == cam_target
          and not after.get('false_positive', false)
          and (labels_filter | length == 0 or after.get('label') in labels_filter)
-         and (zones_filter | length == 0 or (after.get('zones', []) | select('in', zones_filter) | list | length > 0)) }}
+         and (zones_filter | length == 0 or (event_zones | select('in', zones_filter) | list | length > 0)) }}
 
 actions:
   - variables:
@@ -134,11 +135,15 @@ actions:
       cam_name: "{{ state_attr(cam_entity, 'friendly_name') or (cam_id | replace('_', ' ')) }}"
       devices: !input notify_devices
       path: !input dashboard_path
-      timeout_secs: !input genai_wait_seconds
+      timeout_secs: !input description_wait_seconds
       clear_fp: !input clear_false_positives
-      event_id: "{{ trigger.payload_json.after.id }}"
-      label_raw: "{{ trigger.payload_json.after.label }}"
+      after_obj: "{{ trigger.payload_json.after }}"
+      event_id: "{{ after_obj.id }}"
+      label_raw: "{{ after_obj.label }}"
       label_nice: "{{ label_raw | replace('_', ' ') | title }}"
+      init_zones: "{{ after_obj.get('entered_zones') or after_obj.get('current_zones') or after_obj.get('zones', []) }}"
+      init_zones_nice: "{{ init_zones | map('replace', '_', ' ') | map('title') | join(', ') }}"
+      location_name: "{{ cam_name ~ (' (' ~ init_zones_nice ~ ')' if init_zones_nice | length > 0 else '') }}"
       notif_tag: "frigate-{{ event_id }}"
       snapshot_url: "/api/frigate/notifications/{{ event_id }}/snapshot.jpg"
       sep: "{{ '&' if '?' in path else '?' }}"
@@ -153,14 +158,14 @@ actions:
         - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
           continue_on_error: true
           data:
-            title: "{{ label_nice }} at {{ cam_name }}"
-            message: "{{ label_nice }} detected at {{ cam_name }}."
+            title: "{{ label_nice }} at {{ location_name }}"
+            message: "{{ label_nice }} detected at {{ location_name }}."
             data:
               tag: "{{ notif_tag }}"
               group: "frigate-{{ cam_id }}"
               ttl: 0
               priority: high
-              channel: Frigate AI
+              channel: Frigate Alerts
               importance: high
               interruption-level: time-sensitive
               apns_headers:
@@ -173,7 +178,7 @@ actions:
                   title: "View Livestream"
                   uri: "{{ live_url }}"
 
-  # 2. Wait for Frigate's GenAI description or event end over MQTT, then update in-place
+  # 2. Wait for Frigate's event description or event end over MQTT, then update in-place
   - repeat:
       sequence:
         - variables:
@@ -201,7 +206,15 @@ actions:
                   {{ is_matching_event and p.get('type') == 'end' }}
                 is_false_pos: >
                   {{ is_matching_event and p.get('after', {}).get('false_positive', false) }}
-                ai_desc: >
+                updated_zones: >
+                  {% if is_matching_event %}
+                    {{ p.get('after', {}).get('entered_zones') or p.get('after', {}).get('current_zones') or p.get('after', {}).get('zones', []) }}
+                  {% else %}
+                    {{ init_zones }}
+                  {% endif %}
+                updated_zones_nice: "{{ updated_zones | map('replace', '_', ' ') | map('title') | join(', ') }}"
+                updated_location: "{{ cam_name ~ (' (' ~ updated_zones_nice ~ ')' if updated_zones_nice | length > 0 else '') }}"
+                event_desc: >
                   {% if is_tracked_desc %}
                     {{ p.get('description', '') | string | trim }}
                   {% elif is_matching_event %}
@@ -226,10 +239,10 @@ actions:
                               data:
                                 tag: "{{ notif_tag }}"
 
-                # Update notification in-place once GenAI description arrives (or event ends with description)
+                # Update notification in-place once description arrives (or event ends with description)
                 - conditions:
                     - condition: template
-                      value_template: "{{ ai_desc | length > 0 }}"
+                      value_template: "{{ event_desc | length > 0 }}"
                   sequence:
                     - variables:
                         target_url: "{{ event_url if event_ended else live_url }}"
@@ -240,15 +253,15 @@ actions:
                           - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
                             continue_on_error: true
                             data:
-                              title: "{{ label_nice }} at {{ cam_name }}"
-                              message: "{{ ai_desc }}"
+                              title: "{{ label_nice }} at {{ updated_location }}"
+                              message: "{{ event_desc }}"
                               data:
                                 tag: "{{ notif_tag }}"
                                 group: "frigate-{{ cam_id }}"
                                 alert_once: true
                                 ttl: 0
                                 priority: high
-                                channel: Frigate AI
+                                channel: Frigate Alerts
                                 importance: high
                                 apns_headers:
                                   apns-collapse-id: "{{ notif_tag }}"
@@ -265,4 +278,4 @@ actions:
             {{ not wait.completed
                or (now().timestamp() - start_ts) >= (timeout_secs | int)
                or (clear_fp and is_false_pos | default(false))
-               or ((ai_desc | default('') | length > 0) and (event_ended | default(false) or is_tracked_desc | default(false))) }}
+               or ((event_desc | default('') | length > 0) and (event_ended | default(false) or is_tracked_desc | default(false))) }}
