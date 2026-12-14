@@ -40,6 +40,7 @@ Sends high-priority "incoming call" style mobile notifications with a live camer
 Automatically casts a live camera stream to Google Home / Nest Hub displays when Frigate detects activity, and stops casting once activity clears and an optional linger period expires.
 
 - **Event-driven (no polling):** Waits for Frigate `*_active_count` / `binary_sensor` activity to clear with a configurable `linger_seconds` and `max_cast_minutes` safety timeout.
+- **Zone filtering:** Select zone-specific Frigate sensors (e.g. `sensor.driveway_entrance_car_active_count`) or gate camera-level triggers with `required_zone_sensors`.
 - **Respects busy displays:** Skips displays already `playing` other media and only turns off displays this automation started.
 - **Optional quiet-hours muting:** Can mute selected displays while casting based on a condition entity (e.g., room light `off`) and restore their prior mute state afterward.
 - **Supports `webrtc.dash_cast` or `camera.play_stream`.**
@@ -51,7 +52,8 @@ Automatically casts a live camera stream to Google Home / Nest Hub displays when
 
 | Input | Required | Default | Description |
 | --- | --- | --- | --- |
-| `activity_sensors` | Yes | — | Frigate `*_active_count` sensors or `binary_sensor` activity entities |
+| `activity_sensors` | Yes | — | Frigate `*_active_count` sensors or `binary_sensor` activity entities (camera- or zone-level) |
+| `required_zone_sensors` | No | `[]` | Optional Frigate zone sensors; at least one must be active to start casting |
 | `cast_displays` | Yes | — | Google Cast `media_player` displays |
 | `cast_method` | No | `webrtc_dash_cast` | `webrtc_dash_cast` (low-latency RTSP/WebRTC) or `camera_play_stream` |
 | `stream_url` | No | `""` | RTSP / go2rtc URL for `webrtc.dash_cast` |
