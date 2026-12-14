@@ -123,7 +123,7 @@ conditions:
       {% set after = payload.get('after', {}) %}
       {% set after_sev = after.get('severity', '') %}
       {% set cam_target = state_attr(cam_entity, 'camera_name') or (cam_entity.split('.')[1] | title) %}
-      {% set objects = after.get('data', {}).get('objects', []) %}
+      {% set objects = after.get('data', {}).get('objects', []) | map('replace', '-verified', '') | unique | list %}
       {% set is_new_match = p_type == 'new' and after_sev in sev_filter %}
       {% set is_escalated_match = p_type == 'update' and (after_sev in sev_filter) and (before_sev not in sev_filter) %}
       {{ (is_new_match or is_escalated_match)
@@ -141,7 +141,7 @@ actions:
       review_id: "{{ after_obj.id }}"
       event_ids: "{{ after_obj.get('data', {}).get('detections', []) }}"
       primary_event_id: "{{ event_ids[0] if (event_ids | length > 0) else review_id }}"
-      objects_raw: "{{ after_obj.get('data', {}).get('objects', []) }}"
+      objects_raw: "{{ after_obj.get('data', {}).get('objects', []) | map('replace', '-verified', '') | unique | list }}"
       label_nice: >
         {% if objects_raw | length > 0 %}
           {{ objects_raw | map('replace', '_', ' ') | map('title') | join(', ') }}
