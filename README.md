@@ -70,11 +70,11 @@ Automatically casts a live camera stream to Google Home / Nest Hub displays when
 ---
 
 ### 3. Detection Notification (`ha-friendly-frigate_ai-notification.yaml`)
-Sends an **instant** mobile alert with the Frigate event snapshot (`<Trigger> at <Camera/Zone>`), then silently updates that same notification **in-place** when Frigate publishes an event description (or dismisses it if marked a false positive).
+Triggers from Frigate Review Items (`frigate/reviews`) so notifications automatically follow your Frigate `review.alerts` / `review.detections` recording rules. Sends an **instant** mobile alert with the event snapshot (`<Trigger> at <Camera/Zone>`), then silently updates **in-place** when Frigate publishes a description.
 
+- **Mirrors Frigate recording rules:** Filter by `alert` and/or `detection` review severity (including escalations from `detection` to `alert`).
 - **Instant alert + in-place update:** Uses Android `tag` (`alert_once: true`) and iOS `apns-collapse-id` so phones update the existing notification instead of ringing twice.
 - **Clear trigger & location titles:** Formats titles as `<Object> at <Camera>` (or `<Camera> (<Zone>)` when zones are present).
-- **Frigate camera picker + label/zone filtering:** Select any Frigate `camera.*` entity directly, filter by object labels (`person`, `car`, `dog`, `cat`, etc. or custom values), and optionally filter by Frigate zones.
 - **Smart deep-linking:** Opens `?live=1` while active and `?event=<id>` once the event ends.
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FJason8-%2FHA-Friendly-Frigate-Notifications%2Fblob%2Fmain%2Fha-friendly-frigate_ai-notification.yaml)
@@ -85,14 +85,14 @@ Sends an **instant** mobile alert with the Frigate event snapshot (`<Trigger> at
 | Input | Required | Default | Description |
 | --- | --- | --- | --- |
 | `camera_entity` | Yes | — | Frigate `camera.*` entity to monitor (reads `camera_name` & `friendly_name` automatically) |
-| `tracked_labels` | No | `person, car, dog, cat` | Frigate object labels to notify on (empty = all) |
-| `required_zones` | No | `[]` | Optional Frigate zone filter |
+| `review_severities` | No | `alert` | Frigate review severities to notify on (`alert`, `detection`) |
+| `tracked_labels` | No | `[]` | Optional further filter on object labels (empty = all labels allowed by Frigate review config) |
 | `notify_devices` | Yes | — | Home Assistant Companion App mobile devices |
 | `dashboard_path` | No | `/lovelace/doorbell` | Dashboard path for deep-linking |
+| `reviews_topic` | No | `frigate/reviews` | Frigate reviews MQTT topic |
 | `events_topic` | No | `frigate/events` | Frigate events MQTT topic |
 | `tracked_object_topic` | No | `frigate/tracked_object_update` | Frigate tracked object update MQTT topic |
 | `description_wait_seconds` | No | `45` | Timeout (`5–180`s) waiting for Frigate event description |
-| `clear_false_positives` | No | `true` | Auto-dismiss notification if Frigate marks it a false positive |
 
 </details>
 
