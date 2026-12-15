@@ -191,7 +191,7 @@ actions:
               group: "frigate-{{ cam_id }}"
               ttl: 0
               priority: high
-              channel: Frigate Alerts
+              channel: Friendly Frigate Alerts
               importance: high
               interruption-level: time-sensitive
               apns_headers:
@@ -307,7 +307,7 @@ actions:
                                 alert_once: true
                                 ttl: 0
                                 priority: high
-                                channel: Frigate Alerts
+                                channel: Friendly Frigate Alerts
                                 importance: high
                                 apns_headers:
                                   apns-collapse-id: "{{ notif_tag }}"
