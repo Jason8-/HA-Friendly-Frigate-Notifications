@@ -56,7 +56,7 @@ blueprint:
       name: Ignored Sub-Labels / Known Faces (Optional)
       description: >
         Suppress notifications when Frigate attaches any of these sub-labels
-        (e.g. known faces or pets like "Jason", "Roux"). Case-insensitive. If a
+        (e.g. known faces or pets like "Alex", "Buddy"). Case-insensitive. If a
         matching sub-label is recognized after the initial alert, the notification
         is automatically dismissed.
       default: []
@@ -77,7 +77,7 @@ blueprint:
       name: Dashboard Deep-Link Path
       description: >
         Relative Home Assistant path to the view containing the HA Friendly Frigate Viewer
-        card (e.g. /lovelace/doorbell or /lovelace/south-shop-driveway). Appends ?live=1
+        card (e.g. /lovelace/doorbell or /lovelace/driveway). Appends ?live=1
         while active and ?event=<id> once ended.
       default: /lovelace/doorbell
       selector:
