@@ -101,7 +101,7 @@ actions:
               # Android high-priority wake & channel
               ttl: 0
               priority: high
-              channel: Doorbell
+              channel: Friendly Frigate Doorbell Alert
               importance: max
               # iOS time-sensitive alert
               interruption-level: time-sensitive
