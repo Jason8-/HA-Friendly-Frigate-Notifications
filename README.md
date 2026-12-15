@@ -55,7 +55,7 @@ Automatically casts a live camera stream to Google Home / Nest Hub displays when
 | `activity_sensors` | Yes | — | Frigate `*_active_count` sensors or `binary_sensor` activity entities (camera- or zone-level) |
 | `required_zone_sensors` | No | `[]` | Optional Frigate zone sensors; at least one must be active to start casting |
 | `sub_label_sensors` | No | `[]` | Optional Frigate recognition sensors (e.g. `last_recognized_face`, `*_object_classification`) |
-| `ignored_sub_labels` | No | `[]` | Sub-label values (e.g. `Jason`, `Roux`) that suppress casting when matched |
+| `ignored_sub_labels` | No | `[]` | Sub-label values (e.g. `Alex`, `Buddy`) that suppress casting when matched |
 | `cast_displays` | Yes | — | Google Cast `media_player` displays |
 | `cast_method` | No | `webrtc_dash_cast` | `webrtc_dash_cast` (low-latency RTSP/WebRTC) or `camera_play_stream` |
 | `stream_url` | No | `""` | RTSP / go2rtc URL for `webrtc.dash_cast` |
@@ -75,7 +75,7 @@ Automatically casts a live camera stream to Google Home / Nest Hub displays when
 Triggers from Frigate Review Items (`frigate/reviews`) so notifications automatically follow your Frigate `review.alerts` / `review.detections` recording rules. Sends an **instant** mobile alert with the event snapshot (`<Trigger> at <Camera/Zone>`), then silently updates **in-place** when Frigate publishes a description.
 
 - **Mirrors Frigate recording rules:** Filter by `alert` and/or `detection` review severity (including escalations from `detection` to `alert`).
-- **Known face/pet suppression:** Add any number of `ignored_sub_labels` (e.g. `Jason`, `Roux`); suppresses alerts immediately or auto-dismisses if recognized mid-event.
+- **Known face/pet suppression:** Add any number of `ignored_sub_labels` (e.g. `Alex`, `Buddy`); suppresses alerts immediately or auto-dismisses if recognized mid-event.
 - **Instant alert + in-place update:** Uses Android `tag` (`alert_once: true`) and iOS `apns-collapse-id` so phones update the existing notification instead of ringing twice.
 - **Clear trigger & location titles:** Formats titles as `<Object> at <Camera>` (or `<Camera> (<Zone>)` when zones are present).
 - **Smart deep-linking:** Opens `?live=1` while active and `?event=<id>` once the event ends (`View Event Clip`).
@@ -90,7 +90,7 @@ Triggers from Frigate Review Items (`frigate/reviews`) so notifications automati
 | `camera_entity` | Yes | — | Frigate `camera.*` entity to monitor (reads `camera_name` & `friendly_name` automatically) |
 | `review_severities` | No | `alert` | Frigate review severities to notify on (`alert`, `detection`) |
 | `tracked_labels` | No | `[]` | Optional further filter on object labels (empty = all labels allowed by Frigate review config) |
-| `ignored_sub_labels` | No | `[]` | Sub-labels / known faces (e.g. `Jason`, `Roux`) to suppress or auto-dismiss |
+| `ignored_sub_labels` | No | `[]` | Sub-labels / known faces (e.g. `Alex`, `Buddy`) to suppress or auto-dismiss |
 | `notify_devices` | Yes | — | Home Assistant Companion App mobile devices |
 | `dashboard_path` | No | `/lovelace/doorbell` | Dashboard path for deep-linking |
 | `reviews_topic` | No | `frigate/reviews` | Frigate reviews MQTT topic |
