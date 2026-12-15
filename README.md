@@ -12,7 +12,7 @@ Home Assistant automation blueprints designed for **[HA Friendly Frigate Viewer]
 Sends high-priority "incoming call" style mobile notifications with a live camera preview when your doorbell is pressed, deep-linking straight into the live two-way audio view of **HA Friendly Frigate Viewer**.
 
 - **Works with `binary_sensor` or `event` doorbell entities** (filters out `unavailable` / `unknown` / `off` state transitions).
-- **High-priority phone alerts:** Android (`ttl: 0`, `priority: high`, `channel: Doorbell`, `importance: max`) & iOS (`interruption-level: time-sensitive`).
+- **High-priority phone alerts:** Android (`ttl: 0`, `priority: high`, `channel: Friendly Frigate Doorbell Alert`, `importance: max`) & iOS (`interruption-level: time-sensitive`).
 - **Live Camera Preview:** Attaches your Frigate `camera.*` entity directly to the notification.
 - **Instant Live View Deep-Link:** Tapping the notification or **Answer / Live View** opens your dashboard path (e.g. `/lovelace/doorbell?live=1`).
 - **Built-in Cooldown:** Prevents duplicate alerts from rapid button presses (`cooldown_seconds`).
