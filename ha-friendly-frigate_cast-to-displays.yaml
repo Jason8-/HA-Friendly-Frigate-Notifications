@@ -11,8 +11,8 @@ blueprint:
       name: Activity / Detection Sensors
       description: >
         One or more Frigate active count or occupancy sensors (e.g.
-        sensor.driveway_entrance_car_active_count for a specific zone, or
-        sensor.back_door_doorbell_person_active_count for a whole camera).
+        sensor.driveway_zone_car_active_count for a specific zone, or
+        sensor.front_door_person_active_count for a whole camera).
       selector:
         entity:
           multiple: true
@@ -25,7 +25,7 @@ blueprint:
       name: Required Zone Sensors (Optional)
       description: >
         Optional Frigate zone occupancy or active count sensors (e.g.
-        binary_sensor.driveway_entrance_all_occupancy). If set, at least one of these
+        binary_sensor.driveway_zone_all_occupancy). If set, at least one of these
         zone sensors must be active before casting starts.
       default: []
       selector:
@@ -40,8 +40,8 @@ blueprint:
       name: Sub-Label / Recognition Sensors (Optional)
       description: >
         Optional Frigate recognition sensors to check before casting (e.g.
-        sensor.back_door_doorbell_last_recognized_face or
-        sensor.back_door_doorbell_roux_object_classification). Used with
+        sensor.front_door_last_recognized_face or
+        sensor.front_door_pet_object_classification). Used with
         Ignored Sub-Labels below.
       default: []
       selector:
@@ -54,7 +54,7 @@ blueprint:
       name: Ignored Sub-Labels / Known Faces (Optional)
       description: >
         Skip casting when any selected Sub-Label / Recognition Sensor currently
-        matches one of these values (e.g. "Jason", "Roux"). Case-insensitive.
+        matches one of these values (e.g. "Alex", "Buddy"). Case-insensitive.
       default: []
       selector:
         select:
@@ -87,7 +87,7 @@ blueprint:
       name: WebRTC / RTSP Stream URL (for DashCast)
       description: >
         RTSP or go2rtc stream URL passed to webrtc.dash_cast
-        (e.g. rtsp://10.0.1.3:8554/Back_Door_Doorbell_sub). Required when Cast Method is DashCast.
+        (e.g. rtsp://192.168.1.100:8554/front_door_sub). Required when Cast Method is DashCast.
       default: ""
       selector:
         text:
